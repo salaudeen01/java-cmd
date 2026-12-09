@@ -1,19 +1,26 @@
 package assessment;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Business rules live here, independent of terminal input/output. */
 public final class Inventory {
     private final List<Equipment> equipment = new ArrayList<>();
     private int nextId = 1;
+    private final Map<String, Borrower> borrowersByEmail = new LinkedHashMap<>();
 
     public Equipment add(String name, Category category, int quantity) {
         Equipment item = new Equipment(nextId, name, category, quantity);
         equipment.add(item);
         nextId++;
         return item;
+    }
+
+    public List<Borrower> listBorrowers() {
+        return List.copyOf(borrowersByEmail.values());
     }
 
     public List<Equipment> list() {
@@ -39,8 +46,39 @@ public final class Inventory {
         return matches;
     }
 
-    public void borrow(int id, int quantity) { find(id).borrow(quantity); }
-    public void returnUnits(int id, int quantity) { find(id).returnUnits(quantity); }
+    public Borrower borrower(int id, int quantity, String name, String email) {
+        String normalizedEmail = Borrower.normalizeEmail(email);
+        String normalizedName = Borrower.normalizeName(name);
+        Equipment item = find(id);
+        if (quantity <= 0 || quantity > item.getAvailable()) {
+            throw new IllegalArgumentException("Quantity must be positive and not exceed available units.");
+        }
+
+        Borrower borrower = borrowersByEmail.get(normalizedEmail);
+        if (borrower != null && !borrower.getName().equalsIgnoreCase(normalizedName)) {
+            throw new IllegalArgumentException("Email is already associated with a different name.");
+        }
+        if (borrower == null) {
+            borrower = new Borrower(normalizedName, normalizedEmail);
+            borrowersByEmail.put(normalizedEmail, borrower);
+        }
+        item.borrow(quantity);
+        borrower.recordBorrowedItem(item, quantity);
+        return borrower;
+    }
+
+    public Borrower returnUnits(int id, int quantity, String email) {
+        String normalizedEmail = Borrower.normalizeEmail(email);
+        Borrower borrower = borrowersByEmail.get(normalizedEmail);
+        if (borrower == null) {
+            throw new IllegalArgumentException("No borrower found with the provided email.");
+        }
+        Equipment item = find(id);
+        borrower.validateReturn(id, quantity);
+        item.returnUnits(quantity);
+        borrower.recordReturnedItem(id, quantity);
+        return borrower;
+    }
 
     public long[] totals() {
         // Fixed positions: total, available, borrowed. An assessment task replaces this with a named type.
